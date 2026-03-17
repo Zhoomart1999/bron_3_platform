@@ -1,0 +1,259 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+enum Role {
+  USER
+  BUSINESS
+  ADMIN
+}
+
+enum StaffRole {
+  MANAGER      // Управляющий
+  ADMINISTRATOR // Администратор
+  HOSTESS      // Хостес
+  OBSERVER     // Наблюдатель
+  MARKETER     // Статистик / Маркетолог
+}
+
+enum BusinessType {
+  RESTAURANT
+  CINEMA
+  HOTEL
+  EVENT
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  password      String
+  name          String?
+  role          Role      @default(USER)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  bookings      Booking[]
+  tickets       Ticket[]
+  reviews       Review[]
+  managedBusiness Business? @relation("BusinessOwner")
+  favorites     Favorite[]
+  notifications Notification[]
+  staffRecord   Staff?     @relation("StaffUser")
+}
+
+model Business {
+  id          String   @id @default(uuid())
+  name        String
+  slug        String   @unique
+  description String?
+  city        String
+  category    String
+  type        BusinessType @default(RESTAURANT)
+  rating      Float    @default(0)
+  image       String?
+  gallery     String?
+  address     String?
+  location    Json?    // { lat, lng }
+  approved    Boolean  @default(false)
+  ownerId     String   @unique
+  owner       User     @relation("BusinessOwner", fields: [ownerId], references: [id])
+  events      Event[]
+  bookings    Booking[]
+  categories  MenuCategory[]
+  halls       Hall[]
+  reviews     Review[]
+  favorites   Favorite[]
+  staff       Staff[]
+  roomTypes   RoomType[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Hall {
+  id          String   @id @default(uuid())
+  name        String
+  layoutJson  Json?    // Хранение объектов конструктора (стены, кресла с координатами)
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id])
+  events      Event[]
+  bookings    Booking[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Staff {
+  id          String    @id @default(uuid())
+  userId      String    @unique
+  user        User      @relation("StaffUser", fields: [userId], references: [id])
+  businessId  String
+  business    Business  @relation(fields: [businessId], references: [id])
+  role        StaffRole @default(HOSTESS)
+  permissions Json?     // { canManageBookings: true, canEditMenu: false, etc. }
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Event {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  date        DateTime
+  price       Float
+  quantity    Int
+  image       String?
+  trailerUrl  String?  // New field for cinema/events
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id])
+  hallId      String?
+  hall        Hall?    @relation(fields: [hallId], references: [id])
+  tickets     Ticket[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model MenuCategory {
+  id         String     @id @default(uuid())
+  name       String
+  businessId String
+  business   Business   @relation(fields: [businessId], references: [id])
+  items      MenuItem[]
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+}
+
+model MenuItem {
+  id          String       @id @default(uuid())
+  name        String
+  description String?
+  price       Float
+  image       String?
+  categoryId  String
+  category    MenuCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model Booking {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  businessId    String
+  business      Business @relation(fields: [businessId], references: [id])
+  hallId        String?
+  hall          Hall?    @relation(fields: [hallId], references: [id])
+  tableName     String   // e.g. "VIP-1" or "Seat-R5-C10"
+  date          DateTime
+  time          String
+  guests        Int
+  status        BookingStatus @default(PENDING)
+  paymentMethod String?  // e.g. "MBANK", "O_MONEY", "CARD"
+  paymentId     String?
+  roomTypeId    String?
+  roomType      RoomType? @relation(fields: [roomTypeId], references: [id])
+  startDate     DateTime? // For hotels (Check-in)
+  endDate       DateTime? // For hotels (Check-out)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model RoomType {
+  id          String   @id @default(uuid())
+  name        String   // "Standard", "Deluxe", etc.
+  description String?
+  price       Float
+  capacity    Int
+  image       String?
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id])
+  rooms       Room[]
+  bookings    Booking[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Room {
+  id          String   @id @default(uuid())
+  roomNumber  String
+  roomTypeId  String
+  roomType    RoomType @relation(fields: [roomTypeId], references: [id])
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  OCCUPIED
+}
+
+model Ticket {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  eventId   String
+  event     Event    @relation(fields: [eventId], references: [id])
+  qrCode    String   @unique
+  status    TicketStatus @default(ACTIVE)
+  paymentId String?  @unique
+  payment   Payment? @relation(fields: [paymentId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum TicketStatus {
+  ACTIVE
+  USED
+  CANCELLED
+}
+
+model Payment {
+  id        String   @id @default(uuid())
+  amount    Float
+  currency  String   @default("USD")
+  status    String
+  provider  String?
+  ticketId  String?
+  ticket    Ticket?
+  createdAt DateTime @default(now())
+}
+
+model Review {
+  id         String   @id @default(uuid())
+  rating     Int
+  comment    String?
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id])
+  createdAt  DateTime @default(now())
+}
+
+model Favorite {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id])
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, businessId])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
