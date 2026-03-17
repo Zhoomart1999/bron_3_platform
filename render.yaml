@@ -2,6 +2,7 @@ services:
   - type: web
     name: bron-3-backend
     env: node
+    rootDir: backend
     buildCommand: npm install && npx prisma generate && npx prisma migrate deploy && npm run build
     startCommand: npm run start:prod
     envVars:
